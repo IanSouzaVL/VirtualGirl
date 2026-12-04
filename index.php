@@ -19,7 +19,7 @@
     
     <main id="main">
         <div class="inpArea">
-            <form action=""><input placeholder="Fale com fern: " type="text" name="msg" id="text"></form>
+            <form action=""><input autofocus placeholder="Fale com fern: " type="text" name="msg" id="text"></form>
         </div>
     </main>
     <div class="resp">
