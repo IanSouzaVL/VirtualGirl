@@ -25,7 +25,19 @@
     <div class="resp">
         <p id="p"></p>      
             <?php
-            $url = "http://10.234.184.44:11434/api/chat";
+            $config = [];
+            foreach (file(__DIR__ . '/.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+                if (str_starts_with(trim($line), '#') || !str_contains($line, '=')) continue;
+                [$key, $value] = explode('=', $line, 2);
+                $config[trim($key)] = trim($value, " \t\"'");
+            }
+
+            $api_host = $config['API_HOST'] ?? 'localhost';
+            $api_port = $config['API_PORT'] ?? '11434';
+            $provider = strtolower($config['PROVIDER'] ?? 'ollama');
+            $api_path = $config['API_CHAT_PATH'] ?? ($provider === 'lmstudio' ? '/v1/chat/completions' : '/api/chat');
+            $model = $config['MODEL'] ?? 'llama3.1:8b-instruct-q4_K_M';
+            $url = "http://{$api_host}:{$api_port}{$api_path}";
 
             $curl = curl_init($url);
 
@@ -35,6 +47,8 @@
                 "Content-Type: application/json",
                 "Accept: application/json"
             ]);
+            curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 5);
+            curl_setopt($curl, CURLOPT_TIMEOUT, 120);
 
             if (isset($_GET['msg'])) {
                 $msg = $_GET['msg'];
@@ -59,22 +73,28 @@
 
                 $m = array_merge($personagem_array, $mensagens_array);
 
-                $dados = [
-                    "model" => "llama3.1:8b-instruct-q4_K_M",
-                    "messages" => $m,
-                    "stream" => false,
-                    "keep_alive" => "10m"
-                ];
+                $dados = ["model" => $model, "messages" => $m, "stream" => false];
+                if ($provider === 'ollama') $dados['keep_alive'] = '10m';
 
                 $json = json_encode($dados);
 
                 curl_setopt($curl, CURLOPT_POSTFIELDS, $json);
                 
                 $resposta_txt = curl_exec($curl);
+                if ($resposta_txt === false) {
+                    echo '<p>Erro ao conectar à API: ' . htmlspecialchars(curl_error($curl)) . '</p>';
+                    exit;
+                }
                 // true para transformar o txt em array ao enves de objeto
                 $resposta_array = json_decode($resposta_txt, true);
+                if (!is_array($resposta_array)) {
+                    echo '<p>Resposta inválida da API: ' . htmlspecialchars($resposta_txt) . '</p>';
+                    exit;
+                }
 
-                $resposta = $resposta_array["message"];
+                $resposta = $provider === 'lmstudio'
+                    ? $resposta_array['choices'][0]['message']
+                    : $resposta_array['message'];
                 $p = $resposta["content"];
 
                 $m_novo = array_merge($mensagens_array, [$resposta]);

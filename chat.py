@@ -1,8 +1,21 @@
 from utilitarios import *
 import json, requests
-url = "http://10.234.184.44:11434/api/chat"
-# url = "http://192.168.18.9:11434/api/chat"
-model = "llama3.1:8b-instruct-q4_K_M"
+
+def load_env(path=".env"):
+    config = {}
+    with open(path, encoding="utf-8") as arquivo:
+        for line in arquivo:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                config[key.strip()] = value.strip().strip("\"'")
+    return config
+
+config = load_env()
+provider = config.get('PROVIDER', 'Ollama').lower()
+default_path = '/v1/chat/completions' if provider == 'lmstudio' else '/api/chat'
+url = f"http://{config.get('API_HOST', 'localhost')}:{config.get('API_PORT', '11434')}{config.get('API_CHAT_PATH', default_path)}"
+model = config.get("MODEL", "llama3.1:8b-instruct-q4_K_M")
 
 with open("mensagens.json", "r", encoding="utf-8") as arquivo:
     mensagens = json.load(arquivo)
@@ -31,7 +44,8 @@ while True:
         r = requests.post(url, json=dados, timeout=60)
         r.raise_for_status()
 
-        ia_message_dict = r.json()["message"]
+        response = r.json()
+        ia_message_dict = response["choices"][0]["message"] if provider == 'lmstudio' else response["message"]
 
         mensagens.append(ia_message_dict)
 
